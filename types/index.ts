@@ -68,3 +68,52 @@ export interface PappersEntrepriseComplete extends PappersEntreprise {
     qualite?: string;
   }>;
 }
+
+// Types pour l'analyse des statuts via Claude API
+export interface CapitalInfo {
+  montant: number;
+  devise: string;
+  nombre_actions: number;
+  valeur_nominale: number;
+  date_modification?: string;
+}
+
+export interface DroitsDoubles {
+  existe: boolean;
+  conditions?: string;
+}
+
+export interface DroitsVoteInfo {
+  theoriques: number;
+  exercables: number;
+  droits_doubles: DroitsDoubles;
+}
+
+export interface SeuilFranchissementStatutaire {
+  seuil: string;
+  obligation: string;
+  article_statuts?: string;
+}
+
+export interface SeuilsFranchissement {
+  legaux: string[];
+  statutaires: SeuilFranchissementStatutaire[];
+}
+
+export interface StatutsAnalysis {
+  capital: CapitalInfo;
+  droits_vote: DroitsVoteInfo;
+  seuils_franchissement: SeuilsFranchissement;
+  date_document?: string;
+  confidence_score: number;
+  raw_text?: string;
+  error?: string;
+}
+
+export interface AnalyzeStatutsResponse {
+  success: boolean;
+  analysis?: StatutsAnalysis;
+  emetteur?: Emetteur;
+  source_url?: string;
+  error?: string;
+}
