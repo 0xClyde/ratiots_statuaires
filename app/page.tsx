@@ -153,12 +153,22 @@ export default function Home() {
     setAnalyzingBulk(true);
 
     try {
-      for (const siren of selectedEmetteurs) {
+      const sirensArray = Array.from(selectedEmetteurs);
+
+      for (let i = 0; i < sirensArray.length; i++) {
+        const siren = sirensArray[i];
+
         await fetch('/api/analyze-statuts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ siren }),
         });
+
+        // Add delay between requests to avoid Claude API rate limiting (429)
+        // Wait 3 seconds between each analysis except for the last one
+        if (i < sirensArray.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
       }
       await loadExtractionData(true);
       setSelectedEmetteurs(new Set());
