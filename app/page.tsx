@@ -75,6 +75,7 @@ export default function Home() {
   const [proximities, setProximities] = useState<ThresholdProximity[]>([]);
   const [loadingStats, setLoadingStats] = useState(true);
   const [loadingAlerts, setLoadingAlerts] = useState(true);
+  const [checkingStatuts, setCheckingStatuts] = useState(false);
 
   // Load dashboard data
   useEffect(() => {
@@ -151,6 +152,28 @@ export default function Home() {
   const handleRefresh = async () => {
     loadExtractionData(true);
     loadDashboardData();
+  };
+
+  const handleCheckStatuts = async () => {
+    setCheckingStatuts(true);
+    try {
+      const res = await fetch('/api/alerts/check-statuts', { method: 'POST' });
+      const data = await res.json();
+      if (data.success && data.alerts_created > 0) {
+        // Refresh alerts to show new ones
+        await loadDashboardData();
+        alert(`${data.alerts_created} nouveau(x) statut(s) detecte(s) !`);
+      } else if (data.success) {
+        alert('Tous les statuts sont a jour.');
+      } else {
+        alert(data.error || 'Erreur lors de la verification');
+      }
+    } catch (error) {
+      console.error('Error checking statuts:', error);
+      alert('Erreur de connexion lors de la verification des statuts.');
+    } finally {
+      setCheckingStatuts(false);
+    }
   };
 
   const handleAcknowledgeAlert = async (alertId: string) => {
@@ -422,17 +445,42 @@ export default function Home() {
           </button>
         </div>
 
-        {/* Refresh button */}
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing || loadingStats}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-700 rounded-lg hover:bg-gray-50 transition-colors border border-gray-200 shadow-sm disabled:opacity-50"
-        >
-          <svg className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          Rafraichir
-        </button>
+        {/* Action buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCheckStatuts}
+            disabled={checkingStatuts}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm disabled:opacity-50"
+            title="Verifier si de nouveaux statuts sont disponibles sur Pappers"
+          >
+            {checkingStatuts ? (
+              <>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Verification...
+              </>
+            ) : (
+              <>
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Verifier statuts
+              </>
+            )}
+          </button>
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing || loadingStats}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-700 rounded-lg hover:bg-gray-50 transition-colors border border-gray-200 shadow-sm disabled:opacity-50"
+          >
+            <svg className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Rafraichir
+          </button>
+        </div>
       </section>
 
       {/* Dashboard View */}
