@@ -295,10 +295,14 @@ export default function Home() {
         document.body.removeChild(a);
       } else {
         const errorData = await response.json();
-        alert(errorData.error || 'Erreur lors de l\'export');
+        const message = errorData.hint
+          ? `${errorData.error}\n\n${errorData.hint}`
+          : errorData.error || 'Erreur lors de l\'export';
+        alert(message);
       }
     } catch (error) {
       console.error('Error exporting selection:', error);
+      alert('Erreur de connexion lors de l\'export. Verifiez votre connexion internet.');
     } finally {
       setExportingSelection(false);
     }
@@ -308,7 +312,7 @@ export default function Home() {
     setExportingAll(true);
 
     try {
-      const response = await fetch('/api/export?limit=100');
+      const response = await fetch('/api/export?limit=50');
       if (response.ok) {
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);
@@ -319,9 +323,16 @@ export default function Home() {
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
+      } else {
+        const errorData = await response.json();
+        const message = errorData.hint
+          ? `${errorData.error}\n\n${errorData.hint}`
+          : errorData.error || 'Erreur lors de l\'export';
+        alert(message);
       }
     } catch (error) {
       console.error('Error exporting all:', error);
+      alert('Erreur de connexion lors de l\'export. Verifiez votre connexion internet.');
     } finally {
       setExportingAll(false);
     }
