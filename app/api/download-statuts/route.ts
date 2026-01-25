@@ -16,52 +16,43 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 1. Get company data to find statuts document
-    const entrepriseUrl = `${PAPPERS_BASE_URL}/entreprise?api_token=${PAPPERS_API_KEY}&siren=${siren}`;
-    console.log('Fetching entreprise:', entrepriseUrl.replace(PAPPERS_API_KEY, '***'));
+    // Use the direct /document/statuts endpoint
+    const statutsUrl = `${PAPPERS_BASE_URL}/document/statuts?api_token=${PAPPERS_API_KEY}&siren=${siren}`;
+    console.log('Fetching statuts for SIREN:', siren);
 
-    const entrepriseResponse = await fetch(entrepriseUrl);
+    const response = await fetch(statutsUrl);
 
-    if (!entrepriseResponse.ok) {
+    if (!response.ok) {
+      // Try to get error details
+      const contentType = response.headers.get('content-type');
+      if (contentType?.includes('application/json')) {
+        const errorData = await response.json();
+        console.error('Pappers error:', errorData);
+        return NextResponse.json({
+          error: errorData.message || `Erreur Pappers: ${response.status}`,
+          details: errorData
+        }, { status: response.status });
+      }
       return NextResponse.json({
-        error: `Erreur Pappers: ${entrepriseResponse.status} ${entrepriseResponse.statusText}`
-      }, { status: entrepriseResponse.status });
+        error: `Erreur Pappers: ${response.status} ${response.statusText}`
+      }, { status: response.status });
     }
 
-    const entrepriseData = await entrepriseResponse.json();
-    console.log('Entreprise:', entrepriseData.nom_entreprise);
-    console.log('Actes disponibles:', entrepriseData.actes?.length || 0);
-
-    // 2. Find statuts in actes
-    const actesStatuts = entrepriseData.actes?.find(
-      (acte: { type_acte?: string }) =>
-        acte.type_acte?.toLowerCase().includes('statut')
-    );
-
-    if (!actesStatuts?.token) {
-      // List available actes for debugging
-      const actesTypes = entrepriseData.actes?.map((a: { type_acte?: string }) => a.type_acte) || [];
+    // Check if response is PDF
+    const contentType = response.headers.get('content-type');
+    if (!contentType?.includes('application/pdf')) {
+      const text = await response.text();
+      console.error('Unexpected response:', text.substring(0, 500));
       return NextResponse.json({
-        error: 'Aucun document de statuts trouvé',
-        actes_disponibles: actesTypes,
-        entreprise: entrepriseData.nom_entreprise
-      }, { status: 404 });
+        error: 'Reponse inattendue de Pappers (pas un PDF)',
+        contentType
+      }, { status: 500 });
     }
 
-    console.log('Statuts trouvés, token:', actesStatuts.token.substring(0, 20) + '...');
+    const pdfBuffer = await response.arrayBuffer();
+    console.log('PDF downloaded, size:', pdfBuffer.byteLength, 'bytes');
 
-    // 3. Download PDF
-    const downloadUrl = `${PAPPERS_BASE_URL}/document/telechargement?api_token=${PAPPERS_API_KEY}&token=${actesStatuts.token}`;
-    const pdfResponse = await fetch(downloadUrl);
-
-    if (!pdfResponse.ok) {
-      return NextResponse.json({
-        error: `Erreur téléchargement PDF: ${pdfResponse.status}`
-      }, { status: pdfResponse.status });
-    }
-
-    const pdfBuffer = await pdfResponse.arrayBuffer();
-    const fileName = `statuts-${siren}-${entrepriseData.nom_entreprise?.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    const fileName = `statuts-${siren}.pdf`;
 
     // Return PDF file
     return new NextResponse(pdfBuffer, {
