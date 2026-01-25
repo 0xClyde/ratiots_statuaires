@@ -109,7 +109,21 @@ export async function analyzeStatutsWithClaude(pdfContent: string | Buffer): Pro
 
   // Parse the JSON response
   try {
-    const analysis = JSON.parse(textContent.text) as StatutsAnalysis;
+    // Remove markdown code blocks if present
+    let jsonText = textContent.text.trim();
+    if (jsonText.startsWith('```json')) {
+      jsonText = jsonText.slice(7);
+    } else if (jsonText.startsWith('```')) {
+      jsonText = jsonText.slice(3);
+    }
+    if (jsonText.endsWith('```')) {
+      jsonText = jsonText.slice(0, -3);
+    }
+    jsonText = jsonText.trim();
+
+    console.log('[claude] Parsing JSON response...');
+    const analysis = JSON.parse(jsonText) as StatutsAnalysis;
+    console.log('[claude] Parse successful, confidence:', analysis.confidence_score);
     return analysis;
   } catch (parseError) {
     console.error('Failed to parse Claude response:', textContent.text);
