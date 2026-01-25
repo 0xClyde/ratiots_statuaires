@@ -6,6 +6,20 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+// Helper function to get ISO country code (max 2 chars)
+function getCountryCode(pays?: string): string {
+  if (!pays) return 'FR';
+  // If already a 2-char code, use it
+  if (pays.length <= 2) return pays.toUpperCase();
+  // Map common country names to codes
+  const countryMap: Record<string, string> = {
+    'france': 'FR',
+    'français': 'FR',
+    'française': 'FR',
+  };
+  return countryMap[pays.toLowerCase()] || 'FR';
+}
+
 // Helper functions for database operations
 export async function saveEmetteur(emetteur: Emetteur): Promise<Emetteur | null> {
   const { data, error } = await supabase
@@ -14,7 +28,7 @@ export async function saveEmetteur(emetteur: Emetteur): Promise<Emetteur | null>
       siren: emetteur.siren,
       denomination: emetteur.denomination,
       isin: emetteur.isin,
-      pays: emetteur.pays || 'FR',
+      pays: getCountryCode(emetteur.pays),
       secteur: emetteur.secteur,
       updated_at: new Date().toISOString(),
     }, {
@@ -87,9 +101,10 @@ export async function getEmetteurBySiren(siren: string): Promise<Emetteur | null
     .from('emetteurs')
     .select('*')
     .eq('siren', siren)
-    .single();
+    .maybeSingle();
 
   if (error) {
+    console.error('Error fetching emetteur by siren:', error);
     return null;
   }
 
