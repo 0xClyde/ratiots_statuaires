@@ -122,6 +122,31 @@ export async function POST(request: NextRequest) {
       confidence_score: analysis.confidence_score,
       notes: `Analysé via Claude API. Droits doubles: ${analysis.droits_vote.droits_doubles.existe ? 'Oui - ' + analysis.droits_vote.droits_doubles.conditions : 'Non'}`,
       raw_data: {
+        // Structured data for UI consumption
+        capital: {
+          montant: analysis.capital.montant,
+          devise: analysis.capital.devise,
+          nombre_actions: analysis.capital.nombre_actions,
+          valeur_nominale: analysis.capital.valeur_nominale,
+          article_reference: '',
+        },
+        droits_vote: {
+          droits_doubles: analysis.droits_vote.droits_doubles,
+          principe: '1 action = 1 voix',
+          article_reference: '',
+        },
+        seuils_franchissement: {
+          statutaires: analysis.seuils_franchissement.statutaires.map((s) => ({
+            seuil: s.seuil,
+            type: 'Statutaire',
+            obligation: s.obligation,
+            delai: '',
+            article: s.article_statuts || '',
+          })),
+          legaux: analysis.seuils_franchissement.legaux,
+          sanction: 'Privation des droits de vote pour les actions excédant la fraction non déclarée (art. L. 233-14 C. com.)',
+        },
+        // Keep original data for reference
         pappers: pappersData,
         claude_analysis: analysis,
       },

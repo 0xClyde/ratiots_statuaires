@@ -1,369 +1,503 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import SearchBar from '@/components/SearchBar';
-import EmetteurCard from '@/components/EmetteurCard';
-import ExtractionResult from '@/components/ExtractionResult';
-import ExportButton from '@/components/ExportButton';
-import StatutsAnalysisCard from '@/components/StatutsAnalysisCard';
-import type { Emetteur, Extraction, StatutsAnalysis } from '@/types';
+import { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 
-interface SearchResult {
-  siren: string;
+interface PortfolioEmetteur {
   denomination: string;
-  secteur?: string;
-  capital?: number;
-  ville?: string;
-  code_postal?: string;
+  siren: string;
+  secteur: string;
+  capitalSocial?: number;
+  derniereMAJStatuts?: string;
+  derniereExtraction?: string;
+  status: 'a_jour' | 'a_mettre_a_jour' | 'non_extrait';
 }
 
-interface ExtractionHistory extends Extraction {
-  emetteurs?: {
-    denomination: string;
-    siren: string;
-    isin?: string;
-  };
+// Liste des 20 émetteurs du portefeuille
+const PORTFOLIO_EMETTEURS: PortfolioEmetteur[] = [
+  { denomination: "BNP Paribas", siren: "662042449", secteur: "Banque", status: 'non_extrait' },
+  { denomination: "Société Générale", siren: "552120222", secteur: "Banque", status: 'non_extrait' },
+  { denomination: "Crédit Agricole SA", siren: "784608416", secteur: "Banque", status: 'non_extrait' },
+  { denomination: "TotalEnergies SE", siren: "542051180", secteur: "Énergie", status: 'non_extrait' },
+  { denomination: "Sanofi", siren: "395030844", secteur: "Santé", status: 'non_extrait' },
+  { denomination: "Orange SA", siren: "380129866", secteur: "Télécom", status: 'non_extrait' },
+  { denomination: "Engie", siren: "542107651", secteur: "Utilities", status: 'non_extrait' },
+  { denomination: "Veolia Environnement", siren: "403210032", secteur: "Utilities", status: 'non_extrait' },
+  { denomination: "LVMH", siren: "775670417", secteur: "Luxe", status: 'non_extrait' },
+  { denomination: "L'Oréal", siren: "632012100", secteur: "Consommation", status: 'non_extrait' },
+  { denomination: "Air Liquide", siren: "552096281", secteur: "Industrie", status: 'non_extrait' },
+  { denomination: "Schneider Electric", siren: "542048574", secteur: "Industrie", status: 'non_extrait' },
+  { denomination: "Danone", siren: "552032534", secteur: "Agroalimentaire", status: 'non_extrait' },
+  { denomination: "Pernod Ricard", siren: "582041943", secteur: "Boissons", status: 'non_extrait' },
+  { denomination: "Vinci", siren: "552037806", secteur: "BTP", status: 'non_extrait' },
+  { denomination: "Bouygues", siren: "572015246", secteur: "BTP", status: 'non_extrait' },
+  { denomination: "Carrefour", siren: "652014051", secteur: "Distribution", status: 'non_extrait' },
+  { denomination: "Axa", siren: "572093920", secteur: "Assurance", status: 'non_extrait' },
+  { denomination: "Safran", siren: "562082909", secteur: "Aéronautique", status: 'non_extrait' },
+  { denomination: "Kering", siren: "552075020", secteur: "Luxe", status: 'non_extrait' },
+];
+
+interface ExtractionData {
+  siren: string;
+  capitalSocial?: number;
+  derniereExtraction?: string;
+  derniereMAJStatuts?: string;
 }
 
 export default function Home() {
-  const [loading, setLoading] = useState(false);
-  const [analyzingStatuts, setAnalyzingStatuts] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [selectedEmetteur, setSelectedEmetteur] = useState<Emetteur | null>(null);
-  const [selectedExtraction, setSelectedExtraction] = useState<Extraction | null>(null);
-  const [statutsAnalysis, setStatutsAnalysis] = useState<StatutsAnalysis | null>(null);
-  const [analysisSourceUrl, setAnalysisSourceUrl] = useState<string | null>(null);
-  const [history, setHistory] = useState<ExtractionHistory[]>([]);
-  const [message, setMessage] = useState<string>('');
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedEmetteurs, setSelectedEmetteurs] = useState<Set<string>>(new Set());
+  const [extractionData, setExtractionData] = useState<Map<string, ExtractionData>>(new Map());
+  const [analyzingBulk, setAnalyzingBulk] = useState(false);
+  const [exportingSelection, setExportingSelection] = useState(false);
+  const [exportingAll, setExportingAll] = useState(false);
 
-  // Load history on mount
+  // Load extraction history on mount
   useEffect(() => {
-    loadHistory();
+    loadExtractionHistory();
   }, []);
 
-  const loadHistory = async () => {
+  const loadExtractionHistory = async () => {
     try {
-      const response = await fetch('/api/export?limit=10');
-      if (response.ok) {
-        const blob = await response.blob();
-        // For history display, we need to fetch from Supabase directly
-        // For simplicity, we'll use a different approach
-        fetchHistory();
-      }
-    } catch (error) {
-      console.error('Error loading history:', error);
-    }
-  };
-
-  const fetchHistory = async () => {
-    try {
-      // This would ideally be a separate API route, but for PoC we can use client-side Supabase
       const { getExtractionHistory } = await import('@/lib/supabase');
-      const data = await getExtractionHistory(10);
-      setHistory(data);
-    } catch (error) {
-      console.error('Error fetching history:', error);
-    }
-  };
+      const history = await getExtractionHistory(100);
 
-  const handleSearch = async (query: string) => {
-    setLoading(true);
-    setMessage('');
-    setSearchResults([]);
-    setSelectedEmetteur(null);
-    setSelectedExtraction(null);
-    setStatutsAnalysis(null);
-    setAnalysisSourceUrl(null);
-
-    try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-      const data = await response.json();
-
-      if (data.results && data.results.length > 0) {
-        setSearchResults(data.results);
-      } else {
-        setMessage(data.message || 'Aucun résultat trouvé');
-      }
-    } catch (error) {
-      console.error('Search error:', error);
-      setMessage('Erreur lors de la recherche');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSelectEmetteur = async (result: SearchResult) => {
-    setLoading(true);
-    setMessage('');
-
-    try {
-      const response = await fetch('/api/search', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ siren: result.siren }),
-      });
-
-      const data = await response.json();
-
-      if (data.emetteur && data.extraction) {
-        setSelectedEmetteur(data.emetteur);
-        setSelectedExtraction(data.extraction);
-        setSearchResults([]);
-        setMessage('Données extraites avec succès !');
-        // Reload history
-        fetchHistory();
-      } else {
-        setMessage('Erreur lors de l\'extraction des données');
-      }
-    } catch (error) {
-      console.error('Extraction error:', error);
-      setMessage('Erreur lors de l\'extraction');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAnalyzeStatuts = async (siren: string) => {
-    setAnalyzingStatuts(true);
-    setMessage('');
-    setStatutsAnalysis(null);
-
-    try {
-      const response = await fetch('/api/analyze-statuts', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ siren }),
-      });
-
-      const data = await response.json();
-
-      if (data.success && data.analysis) {
-        setStatutsAnalysis(data.analysis);
-        setAnalysisSourceUrl(data.source_url);
-        if (data.emetteur) {
-          setSelectedEmetteur(data.emetteur);
+      const dataMap = new Map<string, ExtractionData>();
+      history.forEach((ext: { emetteurs?: { siren: string }; capital_social?: number; extraction_date?: string; document_date?: string }) => {
+        if (ext.emetteurs?.siren) {
+          dataMap.set(ext.emetteurs.siren, {
+            siren: ext.emetteurs.siren,
+            capitalSocial: ext.capital_social,
+            derniereExtraction: ext.extraction_date,
+            derniereMAJStatuts: ext.document_date,
+          });
         }
-        setMessage('Analyse des statuts terminee avec succes !');
-        fetchHistory();
-      } else {
-        setMessage(data.error || 'Erreur lors de l\'analyse des statuts');
-      }
+      });
+      setExtractionData(dataMap);
     } catch (error) {
-      console.error('Statuts analysis error:', error);
-      setMessage('Erreur lors de l\'analyse des statuts');
-    } finally {
-      setAnalyzingStatuts(false);
+      console.error('Error loading extraction history:', error);
     }
   };
 
-  const handleDownloadStatuts = async (siren: string, denomination: string) => {
-    try {
-      setMessage('Telechargement des statuts en cours...');
-      const response = await fetch(`/api/download-statuts?siren=${siren}`);
+  // Merge portfolio with extraction data
+  const emetteurs = useMemo(() => {
+    return PORTFOLIO_EMETTEURS.map(emetteur => {
+      const extData = extractionData.get(emetteur.siren);
+      if (extData) {
+        const daysSinceExtraction = extData.derniereExtraction
+          ? Math.floor((Date.now() - new Date(extData.derniereExtraction).getTime()) / (1000 * 60 * 60 * 24))
+          : Infinity;
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        setMessage(errorData.error || 'Erreur lors du telechargement');
+        return {
+          ...emetteur,
+          capitalSocial: extData.capitalSocial,
+          derniereExtraction: extData.derniereExtraction,
+          derniereMAJStatuts: extData.derniereMAJStatuts,
+          status: daysSinceExtraction <= 30 ? 'a_jour' : 'a_mettre_a_jour' as const,
+        };
+      }
+      return emetteur;
+    });
+  }, [extractionData]);
+
+  // Filter emetteurs by search query
+  const filteredEmetteurs = useMemo(() => {
+    if (!searchQuery.trim()) return emetteurs;
+    const query = searchQuery.toLowerCase();
+    return emetteurs.filter(e =>
+      e.denomination.toLowerCase().includes(query) ||
+      e.siren.includes(query) ||
+      e.secteur.toLowerCase().includes(query)
+    );
+  }, [emetteurs, searchQuery]);
+
+  const handleSelectAll = () => {
+    if (selectedEmetteurs.size === filteredEmetteurs.length) {
+      setSelectedEmetteurs(new Set());
+    } else {
+      setSelectedEmetteurs(new Set(filteredEmetteurs.map(e => e.siren)));
+    }
+  };
+
+  const handleSelectEmetteur = (siren: string) => {
+    const newSelected = new Set(selectedEmetteurs);
+    if (newSelected.has(siren)) {
+      newSelected.delete(siren);
+    } else {
+      newSelected.add(siren);
+    }
+    setSelectedEmetteurs(newSelected);
+  };
+
+  const handleRowClick = (siren: string) => {
+    router.push(`/emetteur/${siren}`);
+  };
+
+  const handleAnalyzeSelection = async () => {
+    if (selectedEmetteurs.size === 0) return;
+    setAnalyzingBulk(true);
+
+    try {
+      for (const siren of selectedEmetteurs) {
+        await fetch('/api/analyze-statuts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ siren }),
+        });
+      }
+      await loadExtractionHistory();
+      setSelectedEmetteurs(new Set());
+    } catch (error) {
+      console.error('Error analyzing selection:', error);
+    } finally {
+      setAnalyzingBulk(false);
+    }
+  };
+
+  const handleExportSelection = async () => {
+    if (selectedEmetteurs.size === 0) return;
+    setExportingSelection(true);
+
+    try {
+      const { getExtractionHistory } = await import('@/lib/supabase');
+      const history = await getExtractionHistory(100);
+
+      const selectedExtractions = history.filter(
+        (ext: { emetteurs?: { siren: string } }) => ext.emetteurs?.siren && selectedEmetteurs.has(ext.emetteurs.siren)
+      );
+
+      if (selectedExtractions.length === 0) {
+        alert('Aucune donnée à exporter pour la sélection');
         return;
       }
 
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `statuts-${siren}-${denomination.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      setMessage('Statuts telecharges avec succes !');
+      const response = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ extractions: selectedExtractions }),
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `export-selection-${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+      }
     } catch (error) {
-      console.error('Download error:', error);
-      setMessage('Erreur lors du telechargement des statuts');
+      console.error('Error exporting selection:', error);
+    } finally {
+      setExportingSelection(false);
     }
   };
 
-  const handleExportSingle = async () => {
-    if (!selectedExtraction || !selectedEmetteur) return;
+  const handleExportAll = async () => {
+    setExportingAll(true);
 
     try {
-      const response = await fetch('/api/export', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          extractions: [{
-            ...selectedExtraction,
-            emetteurs: {
-              denomination: selectedEmetteur.denomination,
-              siren: selectedEmetteur.siren,
-              isin: selectedEmetteur.isin,
-            },
-          }],
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Export failed');
+      const response = await fetch('/api/export?limit=100');
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `export-complet-${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
       }
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `extraction-${selectedEmetteur.siren}-${new Date().toISOString().split('T')[0]}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
     } catch (error) {
-      console.error('Export error:', error);
-      alert('Erreur lors de l\'export');
+      console.error('Error exporting all:', error);
+    } finally {
+      setExportingAll(false);
+    }
+  };
+
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString('fr-FR');
+  };
+
+  const formatCurrency = (amount?: number) => {
+    if (!amount) return '-';
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(amount);
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'a_jour':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+            À jour
+          </span>
+        );
+      case 'a_mettre_a_jour':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+            <span className="w-2 h-2 bg-yellow-500 rounded-full"></span>
+            À mettre à jour
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+            <span className="w-2 h-2 bg-gray-400 rounded-full"></span>
+            Non extrait
+          </span>
+        );
     }
   };
 
   return (
     <div className="space-y-8">
-      {/* Search Section */}
-      <section>
-        <h2 className="text-xl font-semibold mb-4">Rechercher un émetteur</h2>
-        <SearchBar onSearch={handleSearch} loading={loading} />
-        {message && (
-          <p className={`mt-4 text-center ${message.includes('succès') ? 'text-green-600' : 'text-gray-600'}`}>
-            {message}
-          </p>
+      {/* Hero Section */}
+      <section className="text-center py-6">
+        <h1 className="text-3xl font-bold text-primary">Extraction Ratios Statutaires</h1>
+        <p className="text-gray-600 mt-2">CMAM - Middle Office</p>
+      </section>
+
+      {/* Actions Bar */}
+      <section className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+        {/* Search */}
+        <div className="relative flex-1 max-w-md">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <input
+            type="text"
+            placeholder="Rechercher par nom, SIREN ou secteur..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"
+          />
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={handleAnalyzeSelection}
+            disabled={selectedEmetteurs.size === 0 || analyzingBulk}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm"
+          >
+            {analyzingBulk ? (
+              <>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Analyse en cours...
+              </>
+            ) : (
+              <>
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                Analyser la sélection ({selectedEmetteurs.size})
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={handleExportSelection}
+            disabled={selectedEmetteurs.size === 0 || exportingSelection}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm"
+          >
+            {exportingSelection ? (
+              <>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Export...
+              </>
+            ) : (
+              <>
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Exporter la sélection
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={handleExportAll}
+            disabled={exportingAll}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm border border-gray-300"
+          >
+            {exportingAll ? (
+              <>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Export...
+              </>
+            ) : (
+              <>
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Exporter tout
+              </>
+            )}
+          </button>
+        </div>
+      </section>
+
+      {/* Emetteurs Table */}
+      <section className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th scope="col" className="px-4 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={filteredEmetteurs.length > 0 && selectedEmetteurs.size === filteredEmetteurs.length}
+                    onChange={handleSelectAll}
+                    className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary cursor-pointer"
+                  />
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Émetteur
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  SIREN
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Secteur
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Capital Social
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Dern. MAJ Statuts
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Dern. Extraction
+                </th>
+                <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {filteredEmetteurs.map((emetteur) => (
+                <tr
+                  key={emetteur.siren}
+                  className="hover:bg-gray-50 transition-colors cursor-pointer"
+                  onClick={() => handleRowClick(emetteur.siren)}
+                >
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedEmetteurs.has(emetteur.siren)}
+                      onChange={() => handleSelectEmetteur(emetteur.siren)}
+                      className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary cursor-pointer"
+                    />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-gray-900">{emetteur.denomination}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="font-mono text-sm text-gray-600">{emetteur.siren}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                      {emetteur.secteur}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-600">
+                    {formatCurrency(emetteur.capitalSocial)}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-600">
+                    {formatDate(emetteur.derniereMAJStatuts)}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-600">
+                    {formatDate(emetteur.derniereExtraction)}
+                  </td>
+                  <td className="px-4 py-3">
+                    {getStatusBadge(emetteur.status)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {filteredEmetteurs.length === 0 && (
+          <div className="text-center py-12 text-gray-500">
+            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p className="mt-4">Aucun émetteur trouvé pour "{searchQuery}"</p>
+          </div>
         )}
       </section>
 
-      {/* Search Results */}
-      {searchResults.length > 0 && (
-        <section>
-          <h2 className="text-xl font-semibold mb-4">Resultats</h2>
-          <div className="grid gap-4">
-            {searchResults.map((result) => (
-              <div
-                key={result.siren}
-                className="bg-white rounded-lg shadow p-4 border-2 border-transparent hover:border-primary transition-all"
-              >
-                <h3 className="font-semibold text-lg">{result.denomination}</h3>
-                <div className="flex gap-4 mt-2 text-sm text-gray-600">
-                  <span>SIREN: <span className="font-mono">{result.siren}</span></span>
-                  {result.secteur && <span>Secteur: {result.secteur}</span>}
-                  {result.ville && <span>Ville: {result.ville}</span>}
-                </div>
-                <div className="flex flex-wrap gap-3 mt-4">
-                  <button
-                    onClick={() => handleSelectEmetteur(result)}
-                    disabled={loading || analyzingStatuts}
-                    className="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
-                  >
-                    Extraction rapide (Pappers)
-                  </button>
-                  <button
-                    onClick={() => handleDownloadStatuts(result.siren, result.denomination)}
-                    disabled={loading || analyzingStatuts}
-                    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center gap-2"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    Telecharger statuts (PDF)
-                  </button>
-                  <button
-                    onClick={() => handleAnalyzeStatuts(result.siren)}
-                    disabled={loading || analyzingStatuts}
-                    className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {analyzingStatuts ? (
-                      <>
-                        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                        </svg>
-                        Analyse en cours...
-                      </>
-                    ) : (
-                      <>Analyser les statuts (Claude AI)</>
-                    )}
-                  </button>
-                </div>
-              </div>
-            ))}
+      {/* Stats */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-green-100 rounded-lg">
+              <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">À jour</p>
+              <p className="text-xl font-bold text-gray-900">
+                {emetteurs.filter(e => e.status === 'a_jour').length}
+              </p>
+            </div>
           </div>
-        </section>
-      )}
-
-      {/* Statuts Analysis (Claude AI) */}
-      {statutsAnalysis && selectedEmetteur && (
-        <section>
-          <h2 className="text-xl font-semibold mb-4">Analyse des Statuts (Claude AI)</h2>
-          <StatutsAnalysisCard
-            analysis={statutsAnalysis}
-            emetteur={selectedEmetteur}
-            sourceUrl={analysisSourceUrl || undefined}
-            onExport={handleExportSingle}
-          />
-        </section>
-      )}
-
-      {/* Selected Emetteur (Pappers extraction) */}
-      {selectedEmetteur && selectedExtraction && !statutsAnalysis && (
-        <section>
-          <h2 className="text-xl font-semibold mb-4">Donnees extraites (Pappers)</h2>
-          <EmetteurCard
-            emetteur={selectedEmetteur}
-            extraction={selectedExtraction}
-            onExport={handleExportSingle}
-          />
-          <div className="mt-4">
-            <button
-              onClick={() => handleAnalyzeStatuts(selectedEmetteur.siren)}
-              disabled={analyzingStatuts}
-              className="bg-primary text-white px-6 py-3 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              {analyzingStatuts ? (
-                <>
-                  <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  Analyse en cours...
-                </>
-              ) : (
-                <>Analyser les statuts en detail (Claude AI)</>
-              )}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* History Section */}
-      {history.length > 0 && (
-        <section>
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold">Historique des extractions</h2>
-            <ExportButton />
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {history.map((extraction) => (
-              <ExtractionResult key={extraction.id} extraction={extraction} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Empty State */}
-      {!loading && searchResults.length === 0 && !selectedEmetteur && history.length === 0 && !message && (
-        <div className="text-center py-16 text-gray-500">
-          <p className="text-lg">Recherchez un émetteur pour commencer</p>
-          <p className="text-sm mt-2">Exemples : BNP Paribas, TotalEnergies, Sanofi...</p>
         </div>
-      )}
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-yellow-100 rounded-lg">
+              <svg className="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">À mettre à jour</p>
+              <p className="text-xl font-bold text-gray-900">
+                {emetteurs.filter(e => e.status === 'a_mettre_a_jour').length}
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-gray-100 rounded-lg">
+              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">Non extrait</p>
+              <p className="text-xl font-bold text-gray-900">
+                {emetteurs.filter(e => e.status === 'non_extrait').length}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
