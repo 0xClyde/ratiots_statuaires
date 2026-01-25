@@ -115,7 +115,7 @@ export default function EmetteurDetailPage({
   const loadEmetteurData = async () => {
     setLoading(true);
     try {
-      const { getEmetteurBySiren, getExtractionHistory } = await import('@/lib/supabase');
+      const { getEmetteurBySiren, getLatestExtractionBySiren } = await import('@/lib/supabase');
 
       // Get emetteur info
       const emetteurData = await getEmetteurBySiren(siren);
@@ -129,11 +129,8 @@ export default function EmetteurDetailPage({
         });
       }
 
-      // Get latest extraction for this emetteur
-      const history = await getExtractionHistory(100);
-      const latestExtraction = history.find(
-        (ext: { emetteurs?: { siren: string } }) => ext.emetteurs?.siren === siren
-      );
+      // Get latest extraction for this emetteur directly
+      const latestExtraction = await getLatestExtractionBySiren(siren);
       if (latestExtraction) {
         setExtraction(latestExtraction);
       }

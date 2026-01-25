@@ -110,3 +110,26 @@ export async function getEmetteurBySiren(siren: string): Promise<Emetteur | null
 
   return data;
 }
+
+export async function getLatestExtractionBySiren(siren: string) {
+  // First get the emetteur to find the id
+  const emetteur = await getEmetteurBySiren(siren);
+  if (!emetteur?.id) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from('extractions')
+    .select('*')
+    .eq('emetteur_id', emetteur.id)
+    .order('extraction_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error fetching latest extraction:', error);
+    return null;
+  }
+
+  return data;
+}
