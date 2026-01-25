@@ -174,28 +174,13 @@ export default function Home() {
     setExportingSelection(true);
 
     try {
-      const { getAllEmetteurExtractions } = await import('@/lib/supabase');
       const sirens = Array.from(selectedEmetteurs);
-      const results = await getAllEmetteurExtractions(sirens);
 
-      if (results.length === 0) {
-        alert('Aucune donnée à exporter pour la sélection');
-        return;
-      }
-
-      const extractionsForExport = results.map(({ emetteur, extraction }) => ({
-        ...extraction,
-        emetteurs: {
-          denomination: emetteur.denomination,
-          siren: emetteur.siren,
-          isin: emetteur.isin,
-        },
-      }));
-
+      // Send only SIRENs to the API, data will be loaded server-side
       const response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ extractions: extractionsForExport }),
+        body: JSON.stringify({ sirens }),
       });
 
       if (response.ok) {
@@ -208,6 +193,9 @@ export default function Home() {
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
+      } else {
+        const errorData = await response.json();
+        alert(errorData.error || 'Erreur lors de l\'export');
       }
     } catch (error) {
       console.error('Error exporting selection:', error);
