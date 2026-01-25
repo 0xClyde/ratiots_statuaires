@@ -110,3 +110,72 @@ export async function getEmetteurBySiren(siren: string): Promise<Emetteur | null
 
   return data;
 }
+
+export async function getLatestExtractionBySiren(siren: string) {
+  // First get the emetteur to find the id
+  const emetteur = await getEmetteurBySiren(siren);
+  if (!emetteur?.id) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from('extractions')
+    .select('*')
+    .eq('emetteur_id', emetteur.id)
+    .order('extraction_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error fetching latest extraction:', error);
+    return null;
+  }
+
+  return data;
+}
+
+// Get all emetteurs with their latest extractions for portfolio view
+export async function getAllEmetteurExtractions(sirens: string[]) {
+  // First, get all emetteurs
+  const { data: emetteurs, error: emetteurError } = await supabase
+    .from('emetteurs')
+    .select('*')
+    .in('siren', sirens);
+
+  if (emetteurError) {
+    console.error('Error fetching emetteurs:', emetteurError);
+    return [];
+  }
+
+  if (!emetteurs || emetteurs.length === 0) {
+    return [];
+  }
+
+  // Get emetteur IDs
+  const emetteurIds = emetteurs.map(e => e.id);
+  const emetteurMap = new Map(emetteurs.map(e => [e.id, e]));
+
+  // Get all extractions for these emetteurs
+  const { data: extractions, error: extractionError } = await supabase
+    .from('extractions')
+    .select('*')
+    .in('emetteur_id', emetteurIds)
+    .order('extraction_date', { ascending: false });
+
+  if (extractionError) {
+    console.error('Error fetching extractions:', extractionError);
+    return [];
+  }
+
+  // Group by emetteur and keep only the latest
+  const latestByEmetteur = new Map<string, { emetteur: Emetteur; extraction: Extraction }>();
+
+  for (const extraction of extractions || []) {
+    const emetteur = emetteurMap.get(extraction.emetteur_id);
+    if (emetteur && !latestByEmetteur.has(emetteur.siren)) {
+      latestByEmetteur.set(emetteur.siren, { emetteur, extraction });
+    }
+  }
+
+  return Array.from(latestByEmetteur.values());
+}
