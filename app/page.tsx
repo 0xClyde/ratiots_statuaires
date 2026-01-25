@@ -52,32 +52,46 @@ export default function Home() {
   const [analyzingBulk, setAnalyzingBulk] = useState(false);
   const [exportingSelection, setExportingSelection] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Load extraction history on mount
+  // Load extraction data on mount
   useEffect(() => {
-    loadExtractionHistory();
+    loadExtractionData();
   }, []);
 
-  const loadExtractionHistory = async () => {
+  const loadExtractionData = async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoadingData(true);
+    }
+
     try {
-      const { getExtractionHistory } = await import('@/lib/supabase');
-      const history = await getExtractionHistory(100);
+      const { getAllEmetteurExtractions } = await import('@/lib/supabase');
+      const sirens = PORTFOLIO_EMETTEURS.map(e => e.siren);
+      const results = await getAllEmetteurExtractions(sirens);
 
       const dataMap = new Map<string, ExtractionData>();
-      history.forEach((ext: { emetteurs?: { siren: string }; capital_social?: number; extraction_date?: string; document_date?: string }) => {
-        if (ext.emetteurs?.siren) {
-          dataMap.set(ext.emetteurs.siren, {
-            siren: ext.emetteurs.siren,
-            capitalSocial: ext.capital_social,
-            derniereExtraction: ext.extraction_date,
-            derniereMAJStatuts: ext.document_date,
-          });
-        }
+      results.forEach(({ emetteur, extraction }) => {
+        dataMap.set(emetteur.siren, {
+          siren: emetteur.siren,
+          capitalSocial: extraction.capital_social,
+          derniereExtraction: extraction.extraction_date,
+          derniereMAJStatuts: extraction.document_date,
+        });
       });
       setExtractionData(dataMap);
     } catch (error) {
-      console.error('Error loading extraction history:', error);
+      console.error('Error loading extraction data:', error);
+    } finally {
+      setLoadingData(false);
+      setRefreshing(false);
     }
+  };
+
+  const handleRefresh = () => {
+    loadExtractionData(true);
   };
 
   // Merge portfolio with extraction data
@@ -146,7 +160,7 @@ export default function Home() {
           body: JSON.stringify({ siren }),
         });
       }
-      await loadExtractionHistory();
+      await loadExtractionData(true);
       setSelectedEmetteurs(new Set());
     } catch (error) {
       console.error('Error analyzing selection:', error);
@@ -160,22 +174,28 @@ export default function Home() {
     setExportingSelection(true);
 
     try {
-      const { getExtractionHistory } = await import('@/lib/supabase');
-      const history = await getExtractionHistory(100);
+      const { getAllEmetteurExtractions } = await import('@/lib/supabase');
+      const sirens = Array.from(selectedEmetteurs);
+      const results = await getAllEmetteurExtractions(sirens);
 
-      const selectedExtractions = history.filter(
-        (ext: { emetteurs?: { siren: string } }) => ext.emetteurs?.siren && selectedEmetteurs.has(ext.emetteurs.siren)
-      );
-
-      if (selectedExtractions.length === 0) {
+      if (results.length === 0) {
         alert('Aucune donnée à exporter pour la sélection');
         return;
       }
 
+      const extractionsForExport = results.map(({ emetteur, extraction }) => ({
+        ...extraction,
+        emetteurs: {
+          denomination: emetteur.denomination,
+          siren: emetteur.siren,
+          isin: emetteur.isin,
+        },
+      }));
+
       const response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ extractions: selectedExtractions }),
+        body: JSON.stringify({ extractions: extractionsForExport }),
       });
 
       if (response.ok) {
@@ -270,20 +290,32 @@ export default function Home() {
 
       {/* Actions Bar */}
       <section className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-        {/* Search */}
-        <div className="relative flex-1 max-w-md">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
+        {/* Search + Refresh */}
+        <div className="flex items-center gap-3 flex-1 max-w-lg">
+          <div className="relative flex-1">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Rechercher par nom, SIREN ou secteur..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"
+            />
           </div>
-          <input
-            type="text"
-            placeholder="Rechercher par nom, SIREN ou secteur..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"
-          />
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 border border-gray-300"
+            title="Rafraîchir depuis la base de données"
+          >
+            <svg className={`h-5 w-5 ${refreshing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
         </div>
 
         {/* Action Buttons */}
@@ -360,7 +392,18 @@ export default function Home() {
       </section>
 
       {/* Emetteurs Table */}
-      <section className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+      <section className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200 relative">
+        {(loadingData || refreshing) && (
+          <div className="absolute inset-0 bg-white/70 flex items-center justify-center z-10">
+            <div className="flex items-center gap-3">
+              <svg className="animate-spin h-6 w-6 text-primary" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              </svg>
+              <span className="text-gray-600">{refreshing ? 'Rafraîchissement...' : 'Chargement...'}</span>
+            </div>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">

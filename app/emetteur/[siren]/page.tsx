@@ -472,24 +472,32 @@ export default function EmetteurDetailPage({
         )}
       </div>
 
-      {/* Card 4: Seuils de franchissement */}
+      {/* Card 4: Seuils de franchissement statutaires */}
       <div className="bg-white rounded-xl shadow-lg p-6 border border-gray-200">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="p-2 bg-orange-100 rounded-lg">
-            <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-orange-100 rounded-lg">
+              <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-gray-900">Seuils de franchissement statutaires</h2>
+          </div>
+          <button
+            onClick={handleDownloadPDF}
+            disabled={downloading}
+            className="inline-flex items-center gap-2 px-3 py-1.5 text-sm bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors disabled:opacity-50"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-          </div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-gray-900">Seuils de franchissement</h2>
-            <span className="text-yellow-500">*</span>
-          </div>
+            Vérifier dans les statuts (PDF)
+          </button>
         </div>
 
-        {/* Seuils statutaires */}
+        {/* Seuils statutaires extraits par le LLM */}
         {seuilsData?.statutaires && seuilsData.statutaires.length > 0 ? (
           <div className="mb-6">
-            <h3 className="text-lg font-semibold text-gray-700 mb-3">Seuils STATUTAIRES</h3>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-blue-200">
                 <thead>
@@ -516,45 +524,20 @@ export default function EmetteurDetailPage({
             </div>
           </div>
         ) : (
-          <div className="mb-6 bg-gray-50 rounded-lg p-4 text-gray-500">
-            Aucun seuil statutaire spécifique identifié
+          <div className="mb-6 bg-gray-50 rounded-lg p-6 text-center">
+            <svg className="mx-auto h-12 w-12 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <p className="text-gray-500">Aucun seuil statutaire spécifique identifié</p>
+            <p className="text-sm text-gray-400 mt-1">Lancez une analyse Claude pour extraire les seuils des statuts</p>
           </div>
         )}
 
-        {/* Seuils légaux */}
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold text-gray-700 mb-3">Seuils LÉGAUX (Code de commerce)</h3>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead>
-                <tr className="bg-gray-100">
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Seuil</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Type</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Obligation</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Délai</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Article</th>
-                </tr>
-              </thead>
-              <tbody className="bg-gray-50/50 divide-y divide-gray-100">
-                {(seuilsData?.legaux && seuilsData.legaux.length > 0 ? seuilsData.legaux : ['5%', '10%', '15%', '20%', '25%', '30%', '33,33%', '50%', '66,67%', '90%', '95%']).map((seuil, index) => (
-                  <tr key={index}>
-                    <td className="px-4 py-3 text-sm font-bold text-gray-700">{seuil}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">Légal</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">Déclaration AMF</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">4 jours de bourse</td>
-                    <td className="px-4 py-3 text-sm text-gray-500">L. 233-7 C. com.</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Sanction */}
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <p className="text-sm font-medium text-red-800">Sanction en cas de non-déclaration</p>
-          <p className="text-sm text-red-700 mt-1">
-            {seuilsData?.sanction || "Privation des droits de vote pour les actions excédant la fraction non déclarée (art. L. 233-14 C. com.)"}
+        {/* Note informative */}
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+          <p className="text-sm text-amber-800">
+            <span className="font-medium">Note :</span> Ces seuils sont extraits automatiquement des statuts par Claude AI.
+            Veuillez vérifier dans le document source pour confirmation.
           </p>
         </div>
       </div>
@@ -569,23 +552,31 @@ export default function EmetteurDetailPage({
           </div>
           <h2 className="text-xl font-bold text-gray-900">Métadonnées</h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-gray-50 rounded-lg p-4">
-            <p className="text-sm text-gray-500">Source du document</p>
+            <p className="text-sm text-gray-500">Date des statuts</p>
             <p className="text-lg font-semibold text-gray-900">
-              {extraction?.source_url ? 'Pappers + Claude AI' : '-'}
+              {extraction?.document_date ? new Date(extraction.document_date).toLocaleDateString('fr-FR') : '-'}
             </p>
-            {extraction?.source_url && (
-              <a href={extraction.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block mt-1">
-                {extraction.source_url}
-              </a>
-            )}
+            <p className="text-xs text-gray-400 mt-1">Date du document PDF</p>
           </div>
           <div className="bg-gray-50 rounded-lg p-4">
             <p className="text-sm text-gray-500">Date d'extraction</p>
             <p className="text-lg font-semibold text-gray-900">
               {extraction?.extraction_date ? new Date(extraction.extraction_date).toLocaleDateString('fr-FR') : '-'}
             </p>
+            <p className="text-xs text-gray-400 mt-1">Analyse Claude AI</p>
+          </div>
+          <div className="bg-gray-50 rounded-lg p-4">
+            <p className="text-sm text-gray-500">Source</p>
+            <p className="text-lg font-semibold text-gray-900">
+              {extraction?.source_url ? 'Pappers' : '-'}
+            </p>
+            {extraction?.source_url && (
+              <a href={extraction.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block mt-1">
+                Voir la source
+              </a>
+            )}
           </div>
           <div className="bg-gray-50 rounded-lg p-4">
             <p className="text-sm text-gray-500">Score de confiance</p>
