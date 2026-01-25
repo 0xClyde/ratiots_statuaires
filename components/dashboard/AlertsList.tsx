@@ -158,6 +158,18 @@ export default function AlertsList({ alerts, loading, onAcknowledge, onResolve }
                             <span className="ml-1 font-medium">{alert.data.days_since}</span>
                           </div>
                         )}
+                        {alert.data.pappers_date && (
+                          <div>
+                            <span className="text-gray-500">Date Pappers:</span>
+                            <span className="ml-1 font-medium">{new Date(alert.data.pappers_date).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                        )}
+                        {alert.data.our_date && (
+                          <div>
+                            <span className="text-gray-500">Notre version:</span>
+                            <span className="ml-1 font-medium">{new Date(alert.data.our_date).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                        )}
                       </div>
 
                       {(onAcknowledge || onResolve) && (

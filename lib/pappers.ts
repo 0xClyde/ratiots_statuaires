@@ -59,3 +59,42 @@ export async function getDocuments(siren: string, type: string = 'statuts') {
     return null;
   }
 }
+
+// Recuperer la date des derniers statuts d'un emetteur
+export async function getLatestStatutsDate(siren: string): Promise<string | null> {
+  try {
+    // Utiliser l'endpoint entreprise qui inclut les infos sur les derniers statuts
+    const entreprise = await getEntrepriseBySiren(siren);
+
+    if (!entreprise) {
+      return null;
+    }
+
+    // Pappers retourne date_derniere_mise_a_jour_statuts ou similar
+    // On cherche dans les actes/publications les statuts les plus recents
+    const dateStatuts = (entreprise as any).date_depot_statuts
+      || (entreprise as any).date_derniere_mise_a_jour_statuts
+      || (entreprise as any).derniere_mise_a_jour_statuts;
+
+    if (dateStatuts) {
+      return dateStatuts;
+    }
+
+    // Sinon, chercher dans les documents
+    const docs = await getDocuments(siren, 'statuts');
+    if (docs && Array.isArray(docs) && docs.length > 0) {
+      // Trier par date et retourner la plus recente
+      const sorted = docs.sort((a: any, b: any) => {
+        const dateA = new Date(a.date_depot || a.date || '1900-01-01');
+        const dateB = new Date(b.date_depot || b.date || '1900-01-01');
+        return dateB.getTime() - dateA.getTime();
+      });
+      return sorted[0].date_depot || sorted[0].date || null;
+    }
+
+    return null;
+  } catch (error) {
+    console.error('Error getting latest statuts date:', error);
+    return null;
+  }
+}
