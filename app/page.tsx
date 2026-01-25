@@ -44,6 +44,45 @@ interface ExtractionData {
   derniereMAJStatuts?: string;
 }
 
+interface CachedData {
+  data: Record<string, ExtractionData>;
+  timestamp: number;
+}
+
+const CACHE_KEY = 'portfolio_extractions_cache';
+const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+
+function getCachedData(): CachedData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+  } catch (e) {
+    console.error('Error reading cache:', e);
+  }
+  return null;
+}
+
+function setCachedData(data: Map<string, ExtractionData>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const cacheObject: CachedData = {
+      data: Object.fromEntries(data),
+      timestamp: Date.now(),
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cacheObject));
+  } catch (e) {
+    console.error('Error writing cache:', e);
+  }
+}
+
+function isCacheValid(cached: CachedData | null): boolean {
+  if (!cached) return false;
+  return Date.now() - cached.timestamp < CACHE_DURATION;
+}
+
 export default function Home() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,16 +94,33 @@ export default function Home() {
   const [loadingData, setLoadingData] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Load extraction data on mount
+  // Load from cache first, then fetch if needed
   useEffect(() => {
-    loadExtractionData();
+    const cached = getCachedData();
+
+    // If we have valid cache, use it immediately
+    if (cached && Object.keys(cached.data).length > 0) {
+      setExtractionData(new Map(Object.entries(cached.data)));
+      setLoadingData(false);
+
+      // If cache is still valid, don't refetch
+      if (isCacheValid(cached)) {
+        return;
+      }
+
+      // Cache expired, refresh in background
+      loadExtractionData(true);
+    } else {
+      // No cache, fetch data
+      loadExtractionData();
+    }
   }, []);
 
-  const loadExtractionData = async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
+  const loadExtractionData = async (isBackground = false) => {
+    if (!isBackground) {
       setLoadingData(true);
+    } else {
+      setRefreshing(true);
     }
 
     try {
@@ -82,6 +138,9 @@ export default function Home() {
         });
       });
       setExtractionData(dataMap);
+
+      // Update cache
+      setCachedData(dataMap);
     } catch (error) {
       console.error('Error loading extraction data:', error);
     } finally {
@@ -170,7 +229,8 @@ export default function Home() {
           await new Promise(resolve => setTimeout(resolve, 3000));
         }
       }
-      await loadExtractionData(true);
+      // Force refresh and update cache
+      await loadExtractionData(false);
       setSelectedEmetteurs(new Set());
     } catch (error) {
       console.error('Error analyzing selection:', error);
