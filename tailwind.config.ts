@@ -11,6 +11,8 @@ const config: Config = {
       colors: {
         primary: "#1e3a5f",
         secondary: "#2c5282",
+        accent: "#e67e22",
+        "accent-hover": "#d35400",
       },
     },
   },
