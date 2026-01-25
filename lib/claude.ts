@@ -45,14 +45,21 @@ Instructions:
 - Cherche les clauses sur les droits de vote doubles (souvent liés à la durée de détention)`;
 
 export async function analyzeStatutsWithClaude(pdfContent: string | Buffer): Promise<StatutsAnalysis> {
+  console.log('[claude] analyzeStatutsWithClaude called');
+
   if (!ANTHROPIC_API_KEY) {
+    console.error('[claude] ANTHROPIC_API_KEY is not configured');
     throw new Error('ANTHROPIC_API_KEY is not configured');
   }
+  console.log('[claude] API key present, length:', ANTHROPIC_API_KEY.length);
 
   // Convert Buffer to base64 if needed
   const base64Content = Buffer.isBuffer(pdfContent)
     ? pdfContent.toString('base64')
     : Buffer.from(pdfContent).toString('base64');
+
+  console.log('[claude] PDF base64 length:', base64Content.length);
+  console.log('[claude] Calling Anthropic API with model:', CLAUDE_MODEL);
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',

@@ -8,59 +8,36 @@ const PAPPERS_API_KEY = process.env.PAPPERS_API_KEY;
 const PAPPERS_BASE_URL = 'https://api.pappers.fr/v2';
 
 async function fetchStatutsPdf(siren: string): Promise<{ buffer: Buffer; url: string } | null> {
-  try {
-    // First, get the list of documents to find the statuts
-    const listUrl = `${PAPPERS_BASE_URL}/entreprise?api_token=${PAPPERS_API_KEY}&siren=${siren}`;
-    const listResponse = await fetch(listUrl);
+  // Use the direct /document/statuts endpoint (same as download-statuts)
+  const statutsUrl = `${PAPPERS_BASE_URL}/document/statuts?api_token=${PAPPERS_API_KEY}&siren=${siren}`;
+  console.log('[analyze-statuts] Fetching PDF for SIREN:', siren);
 
-    if (!listResponse.ok) {
-      console.error('Pappers list error:', listResponse.statusText);
-      return null;
-    }
+  const response = await fetch(statutsUrl);
 
-    const entrepriseData = await listResponse.json();
-
-    // Look for statuts document in actes
-    const actesStatuts = entrepriseData.actes?.find(
-      (acte: { type_acte?: string }) =>
-        acte.type_acte?.toLowerCase().includes('statut')
-    );
-
-    if (!actesStatuts?.token) {
-      // Try direct document endpoint
-      const docUrl = `${PAPPERS_BASE_URL}/document/telechargement?api_token=${PAPPERS_API_KEY}&siren=${siren}&type=statuts`;
-      const docResponse = await fetch(docUrl);
-
-      if (docResponse.ok) {
-        const buffer = Buffer.from(await docResponse.arrayBuffer());
-        return { buffer, url: docUrl };
-      }
-
-      console.error('No statuts document found for SIREN:', siren);
-      return null;
-    }
-
-    // Download the PDF using the token
-    const downloadUrl = `${PAPPERS_BASE_URL}/document/telechargement?api_token=${PAPPERS_API_KEY}&token=${actesStatuts.token}`;
-    const pdfResponse = await fetch(downloadUrl);
-
-    if (!pdfResponse.ok) {
-      console.error('Pappers PDF download error:', pdfResponse.statusText);
-      return null;
-    }
-
-    const buffer = Buffer.from(await pdfResponse.arrayBuffer());
-    return { buffer, url: downloadUrl };
-  } catch (error) {
-    console.error('Error fetching statuts PDF:', error);
+  if (!response.ok) {
+    console.error('[analyze-statuts] Pappers error:', response.status, response.statusText);
     return null;
   }
+
+  const contentType = response.headers.get('content-type');
+  if (!contentType?.includes('application/pdf')) {
+    console.error('[analyze-statuts] Not a PDF response:', contentType);
+    return null;
+  }
+
+  const buffer = Buffer.from(await response.arrayBuffer());
+  console.log('[analyze-statuts] PDF downloaded, size:', buffer.byteLength, 'bytes');
+
+  return { buffer, url: statutsUrl.replace(PAPPERS_API_KEY || '', '***') };
 }
 
 export async function POST(request: NextRequest) {
+  console.log('[analyze-statuts] POST request received');
+
   try {
     const body = await request.json();
     const { siren } = body;
+    console.log('[analyze-statuts] SIREN:', siren);
 
     if (!siren) {
       return NextResponse.json(
@@ -69,7 +46,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check API keys
+    if (!PAPPERS_API_KEY) {
+      console.error('[analyze-statuts] PAPPERS_API_KEY not configured');
+      return NextResponse.json(
+        { success: false, error: 'PAPPERS_API_KEY non configurée' } as AnalyzeStatutsResponse,
+        { status: 500 }
+      );
+    }
+
+    if (!process.env.ANTHROPIC_API_KEY) {
+      console.error('[analyze-statuts] ANTHROPIC_API_KEY not configured');
+      return NextResponse.json(
+        { success: false, error: 'ANTHROPIC_API_KEY non configurée' } as AnalyzeStatutsResponse,
+        { status: 500 }
+      );
+    }
+
     // 1. Get company info from Pappers
+    console.log('[analyze-statuts] Step 1: Getting company info...');
     const pappersData = await getEntrepriseBySiren(siren);
     if (!pappersData) {
       return NextResponse.json(
@@ -77,8 +72,10 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       );
     }
+    console.log('[analyze-statuts] Company found:', pappersData.nom_entreprise);
 
     // 2. Fetch the statuts PDF
+    console.log('[analyze-statuts] Step 2: Fetching PDF...');
     const pdfResult = await fetchStatutsPdf(siren);
     if (!pdfResult) {
       return NextResponse.json(
@@ -89,11 +86,15 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       );
     }
+    console.log('[analyze-statuts] PDF fetched successfully');
 
     // 3. Analyze with Claude API
+    console.log('[analyze-statuts] Step 3: Calling Claude API...');
     const analysis = await analyzeStatutsWithClaude(pdfResult.buffer);
+    console.log('[analyze-statuts] Claude analysis complete, confidence:', analysis.confidence_score);
 
     // 4. Save emetteur to database
+    console.log('[analyze-statuts] Step 4: Saving to database...');
     const emetteur: Emetteur = {
       siren: pappersData.siren,
       denomination: pappersData.nom_entreprise,
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
     };
 
     await saveExtraction(extraction);
+    console.log('[analyze-statuts] Data saved successfully');
 
     // 6. Return the analysis
     return NextResponse.json({
@@ -137,7 +139,7 @@ export async function POST(request: NextRequest) {
     } as AnalyzeStatutsResponse);
 
   } catch (error) {
-    console.error('Analyze statuts error:', error);
+    console.error('[analyze-statuts] Error:', error);
     return NextResponse.json(
       {
         success: false,
