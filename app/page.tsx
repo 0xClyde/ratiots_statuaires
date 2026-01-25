@@ -153,12 +153,22 @@ export default function Home() {
     setAnalyzingBulk(true);
 
     try {
-      for (const siren of selectedEmetteurs) {
+      const sirensArray = Array.from(selectedEmetteurs);
+
+      for (let i = 0; i < sirensArray.length; i++) {
+        const siren = sirensArray[i];
+
         await fetch('/api/analyze-statuts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ siren }),
         });
+
+        // Add delay between requests to avoid Claude API rate limiting (429)
+        // Wait 3 seconds between each analysis except for the last one
+        if (i < sirensArray.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
       }
       await loadExtractionData(true);
       setSelectedEmetteurs(new Set());
@@ -174,28 +184,13 @@ export default function Home() {
     setExportingSelection(true);
 
     try {
-      const { getAllEmetteurExtractions } = await import('@/lib/supabase');
       const sirens = Array.from(selectedEmetteurs);
-      const results = await getAllEmetteurExtractions(sirens);
 
-      if (results.length === 0) {
-        alert('Aucune donnée à exporter pour la sélection');
-        return;
-      }
-
-      const extractionsForExport = results.map(({ emetteur, extraction }) => ({
-        ...extraction,
-        emetteurs: {
-          denomination: emetteur.denomination,
-          siren: emetteur.siren,
-          isin: emetteur.isin,
-        },
-      }));
-
+      // Send only SIRENs to the API, data will be loaded server-side
       const response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ extractions: extractionsForExport }),
+        body: JSON.stringify({ sirens }),
       });
 
       if (response.ok) {
@@ -208,6 +203,9 @@ export default function Home() {
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
+      } else {
+        const errorData = await response.json();
+        alert(errorData.error || 'Erreur lors de l\'export');
       }
     } catch (error) {
       console.error('Error exporting selection:', error);
