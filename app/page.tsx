@@ -160,6 +160,33 @@ export default function Home() {
     }
   };
 
+  const handleDownloadStatuts = async (siren: string, denomination: string) => {
+    try {
+      setMessage('Telechargement des statuts en cours...');
+      const response = await fetch(`/api/download-statuts?siren=${siren}`);
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        setMessage(errorData.error || 'Erreur lors du telechargement');
+        return;
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `statuts-${siren}-${denomination.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setMessage('Statuts telecharges avec succes !');
+    } catch (error) {
+      console.error('Download error:', error);
+      setMessage('Erreur lors du telechargement des statuts');
+    }
+  };
+
   const handleExportSingle = async () => {
     if (!selectedExtraction || !selectedEmetteur) return;
 
@@ -229,13 +256,23 @@ export default function Home() {
                   {result.secteur && <span>Secteur: {result.secteur}</span>}
                   {result.ville && <span>Ville: {result.ville}</span>}
                 </div>
-                <div className="flex gap-3 mt-4">
+                <div className="flex flex-wrap gap-3 mt-4">
                   <button
                     onClick={() => handleSelectEmetteur(result)}
                     disabled={loading || analyzingStatuts}
                     className="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
                   >
                     Extraction rapide (Pappers)
+                  </button>
+                  <button
+                    onClick={() => handleDownloadStatuts(result.siren, result.denomination)}
+                    disabled={loading || analyzingStatuts}
+                    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Telecharger statuts (PDF)
                   </button>
                   <button
                     onClick={() => handleAnalyzeStatuts(result.siren)}
