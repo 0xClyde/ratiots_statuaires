@@ -406,9 +406,15 @@ export default function Home() {
     <div className="space-y-6">
       {/* Header */}
       <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-primary">CMAM - Compliance Hub</h1>
-          <p className="text-gray-500 text-sm mt-1">Suivi des ratios statutaires et alertes reglementaires</p>
+        <div className="flex items-center gap-4">
+          <img
+            src="https://rvhvcptwyzrdelzvbayv.supabase.co/storage/v1/object/public/Logo%20LF/logoGLF.svg"
+            alt="La Française"
+            className="h-10"
+          />
+          <div className="border-l border-gray-300 pl-4">
+            <p className="text-gray-500 text-sm">Suivi des ratios statutaires et alertes reglementaires</p>
+          </div>
         </div>
 
         {/* Tab Switcher */}
