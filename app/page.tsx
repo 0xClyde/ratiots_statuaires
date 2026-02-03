@@ -127,20 +127,27 @@ export default function Home() {
     }
 
     try {
-      const { getAllEmetteurExtractions } = await import('@/lib/supabase');
       const sirens = PORTFOLIO_EMETTEURS.map(e => e.siren);
-      const results = await getAllEmetteurExtractions(sirens);
-
-      const dataMap = new Map<string, ExtractionData>();
-      results.forEach(({ emetteur, extraction }) => {
-        dataMap.set(emetteur.siren, {
-          siren: emetteur.siren,
-          capitalSocial: extraction.capital_social,
-          derniereExtraction: extraction.extraction_date,
-          derniereMAJStatuts: extraction.document_date,
-        });
+      const response = await fetch('/api/portfolio/extractions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sirens }),
       });
-      setExtractionData(dataMap);
+
+      const data = await response.json();
+
+      if (data.success && data.data) {
+        const dataMap = new Map<string, ExtractionData>();
+        data.data.forEach(({ emetteur, extraction }: { emetteur: { siren: string }; extraction: { capital_social?: number; extraction_date?: string; document_date?: string } }) => {
+          dataMap.set(emetteur.siren, {
+            siren: emetteur.siren,
+            capitalSocial: extraction.capital_social,
+            derniereExtraction: extraction.extraction_date,
+            derniereMAJStatuts: extraction.document_date,
+          });
+        });
+        setExtractionData(dataMap);
+      }
     } catch (error) {
       console.error('Error loading extraction data:', error);
     } finally {

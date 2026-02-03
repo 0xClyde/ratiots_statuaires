@@ -115,12 +115,23 @@ export default function EmetteurDetailPage({
   const loadEmetteurData = async () => {
     setLoading(true);
     try {
-      const { getEmetteurBySiren, getLatestExtractionBySiren } = await import('@/lib/supabase');
+      const response = await fetch(`/api/emetteur/${siren}`);
+      const data = await response.json();
 
-      // Get emetteur info
-      const emetteurData = await getEmetteurBySiren(siren);
-      if (emetteurData) {
-        setEmetteur(emetteurData);
+      if (data.success) {
+        if (data.emetteur) {
+          setEmetteur(data.emetteur);
+        } else if (portfolioInfo) {
+          setEmetteur({
+            siren,
+            denomination: portfolioInfo.denomination,
+            secteur: portfolioInfo.secteur,
+          });
+        }
+
+        if (data.extraction) {
+          setExtraction(data.extraction);
+        }
       } else if (portfolioInfo) {
         setEmetteur({
           siren,
@@ -128,14 +139,15 @@ export default function EmetteurDetailPage({
           secteur: portfolioInfo.secteur,
         });
       }
-
-      // Get latest extraction for this emetteur directly
-      const latestExtraction = await getLatestExtractionBySiren(siren);
-      if (latestExtraction) {
-        setExtraction(latestExtraction);
-      }
     } catch (error) {
       console.error('Error loading emetteur data:', error);
+      if (portfolioInfo) {
+        setEmetteur({
+          siren,
+          denomination: portfolioInfo.denomination,
+          secteur: portfolioInfo.secteur,
+        });
+      }
     } finally {
       setLoading(false);
     }
